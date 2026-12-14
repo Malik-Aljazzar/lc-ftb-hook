@@ -64,21 +64,37 @@ public final class ClaimLifecycleService {
         }
         boolean ownTeam = actsForOwnTeam(server, actor, teamId);
         if (ownTeam && !mayClaimForTeam(server, actor, teamId)) {
-            return ClaimDecision.deny("message.lc_ftb_hook.claim_rank_denied");
+            return rankDenied();
         }
         ClaimCharge charge = pendingCharge(actor, teamId, countBeforeClaim);
         if (charge == null) {
             return ClaimDecision.ALLOW;
         }
         if (ownTeam && !Backends.currency().canPlayerSpend(server, charge.teamId(), actor.getUUID())) {
-            return ClaimDecision.deny("message.lc_ftb_hook.claim_rank_denied");
+            return rankDenied();
         }
         if (charge.price() <= 0) {
             return ClaimDecision.ALLOW;
         }
         Backends.currency().ensureTeamAccountExists(server, charge.teamId());
         CurrencyAccount account = Backends.currency().teamAccount(server, charge.teamId());
-        return account.canAfford(charge.price()) ? ClaimDecision.ALLOW : reportInsufficientFunds(actor, account, charge.price());
+        return account.canAfford(charge.price()) ? ClaimDecision.ALLOW
+                : reportInsufficientFunds(actor, account, charge.price(), partyNameOf(server, charge.teamId()));
+    }
+
+    /**
+     * Refused for rank. Inside a batch (area claim, chat command) the summary tells the player
+     * once; the claim mod's own UI shows the decision's message for a single map click.
+     */
+    private static ClaimDecision rankDenied() {
+        ClaimBatchContext.recordRankDenied();
+        return ClaimDecision.deny("message.lc_ftb_hook.claim_rank_denied");
+    }
+
+    /** The party's name when the money comes from a party's team account, else null (a solo team's account is the player's own). */
+    @Nullable
+    private static String partyNameOf(MinecraftServer server, UUID teamId) {
+        return Backends.claim().isPartyTeam(server, teamId) ? Backends.claim().teamDisplayName(server, teamId) : null;
     }
 
     /** Pays for a claim that was checked with {@link #checkClaim}. Returns false if the team can no longer afford it. */
@@ -150,11 +166,12 @@ public final class ClaimLifecycleService {
         }
     }
 
-    private static ClaimDecision reportInsufficientFunds(ServerPlayer actor, CurrencyAccount account, long price) {
-        Component message = Component.translatable("message.lc_ftb_hook.insufficient_funds",
-                Money.formatValue(price), Money.formatBalance(account));
+    private static ClaimDecision reportInsufficientFunds(ServerPlayer actor, CurrencyAccount account, long price, @Nullable String partyName) {
+        Component message = partyName != null
+                ? Component.translatable("message.lc_ftb_hook.insufficient_funds_team", Money.formatValue(price), Money.formatBalance(account), partyName)
+                : Component.translatable("message.lc_ftb_hook.insufficient_funds", Money.formatValue(price), Money.formatBalance(account));
         if (ClaimBatchContext.isExecuting()) {
-            ClaimBatchContext.recordClaimInsufficientFunds(account, price);
+            ClaimBatchContext.recordClaimInsufficientFunds(account, price, partyName);
         } else {
             actor.displayClientMessage(message, false);
             ClaimPriceSync.syncToPlayer(actor);
@@ -205,7 +222,7 @@ public final class ClaimLifecycleService {
                 || Backends.currency().canPlayerSpend(server, teamId, actor.getUUID())) {
             return ClaimDecision.ALLOW;
         }
-        return ClaimDecision.deny("message.lc_ftb_hook.claim_rank_denied");
+        return rankDenied();
     }
 
     public static void afterUnclaim(MinecraftServer server, @Nullable ServerPlayer actor, @Nullable UUID teamId, String chunkKey, int countBeforeUnclaim) {

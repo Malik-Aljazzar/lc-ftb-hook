@@ -2,7 +2,6 @@ package dev.malik.lcftbhook.command;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
@@ -60,16 +59,16 @@ public final class ServerAccountCommand {
                         .requires(src -> src.hasPermission(2))
                         .executes(ServerAccountCommand::execute)
                         .then(Commands.literal("withdraw")
-                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                .then(MoneyArgument.amount()
                                         .executes(ctx -> withdrawToPlayer(ctx, null))
                                         .then(Commands.argument("player", GameProfileArgument.gameProfile())
                                                 .executes(ctx -> withdrawToPlayer(ctx, singleProfile(ctx))))))
                         .then(Commands.literal("withdraw_team")
-                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                .then(MoneyArgument.amount()
                                         .then(Commands.argument("player", GameProfileArgument.gameProfile())
                                                 .executes(ctx -> withdrawToTeam(ctx, singleProfile(ctx))))))
                         .then(Commands.literal("deposit")
-                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                .then(MoneyArgument.amount()
                                         .executes(ServerAccountCommand::deposit)))
                         .then(Commands.literal("card").executes(ServerAccountCommand::bindCard))));
     }
@@ -96,7 +95,7 @@ public final class ServerAccountCommand {
     }
 
     /** {@code target} null = the op running the command. */
-    private static int withdrawToPlayer(CommandContext<CommandSourceStack> context, @Nullable GameProfile target) {
+    private static int withdrawToPlayer(CommandContext<CommandSourceStack> context, @Nullable GameProfile target) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         UUID recipientId;
         String recipientName;
@@ -123,7 +122,7 @@ public final class ServerAccountCommand {
     }
 
     /** Pays into the account of {@code member}'s team - a party's shared account, or a solo player's own. */
-    private static int withdrawToTeam(CommandContext<CommandSourceStack> context, GameProfile member) {
+    private static int withdrawToTeam(CommandContext<CommandSourceStack> context, GameProfile member) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         MinecraftServer server = source.getServer();
         UUID teamId = Backends.claim().teamIdForPlayer(server, member.getId());
@@ -144,13 +143,13 @@ public final class ServerAccountCommand {
     }
 
     private static int payOut(CommandContext<CommandSourceStack> context, CurrencyAccount to, String recipientName,
-                              Collection<UUID> notify) {
+                              Collection<UUID> notify) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         CurrencyAccount from = serverAccount(source);
         if (from == null) {
             return 0;
         }
-        long amount = LongArgumentType.getLong(context, "amount");
+        long amount = MoneyArgument.get(context);
         if (!TeamBankCommand.reportTransfer(source, AccountTransfer.move(from, to, amount, PAYOUT_LABEL), amount, from)) {
             return 0;
         }
@@ -175,7 +174,7 @@ public final class ServerAccountCommand {
         return 1;
     }
 
-    private static int deposit(CommandContext<CommandSourceStack> context) {
+    private static int deposit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = source.getPlayer();
         if (player == null) {
@@ -193,7 +192,7 @@ public final class ServerAccountCommand {
             source.sendFailure(Component.translatable("message.lc_ftb_hook.server_account.no_account", player.getGameProfile().getName()));
             return 0;
         }
-        long amount = LongArgumentType.getLong(context, "amount");
+        long amount = MoneyArgument.get(context);
         if (!TeamBankCommand.reportTransfer(source, AccountTransfer.move(from, to, amount, DEPOSIT_LABEL), amount, from)) {
             return 0;
         }

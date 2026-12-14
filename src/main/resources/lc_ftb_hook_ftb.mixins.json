@@ -8,6 +8,7 @@
     "ClaimedChunkManagerImplDeleteTeamMixin",
     "ClaimedChunkManagerProtectionMixin",
     "ClaimedChunkRegionProtectionMixin",
+    "FTBChunksCommandsBatchMixin",
     "FTBChunksForceLoadTicketMixin",
     "FTBChunksPlayerJoinedPartyMixin",
     "FTBChunksPvPMixin",

@@ -64,6 +64,7 @@ public class RegionListScreen extends LcScreen {
         addList(new RowListWidget<>(left + PAD, listTop, boxWidth - PAD * 2, footerY - 6 - listTop,
                 this::visualRows, region -> ROW_HEIGHT, this::renderRow)
                 .onClick(this::click)
+                .tooltip((region, localX, localY) -> RegionUpkeepTooltips.forRegion(region.id()))
                 .reorderable(GRIP_WIDTH, new DragReorder()));
         EditBox nameBox = addRenderableWidget(new EditBox(font, left + PAD, footerY, boxWidth - PAD * 2 - 96, 18, Component.empty()));
         nameBox.setMaxLength(32);
@@ -88,11 +89,39 @@ public class RegionListScreen extends LcScreen {
         graphics.drawString(font, "≡", x + 4, y + 7, hovered ? COLOR_TEXT : COLOR_MUTED);
         graphics.drawString(font, Component.literal(region.name())
                 .withStyle(region.isDefault() ? ChatFormatting.GRAY : ChatFormatting.WHITE), x + GRIP_WIDTH + 4, y + 3, COLOR_TEXT);
-        graphics.drawString(font, Component.translatable("gui.lc_ftb_hook.regions.chunk_count", ClientRegions.chunkCount(region.id()))
+        graphics.drawString(font, chunkCount(ClientRegions.chunkCount(region.id()))
                 .withStyle(ChatFormatting.GRAY), x + GRIP_WIDTH + 4, y + 12, COLOR_TEXT);
+        int summaryRight = x + w - DELETE_WIDTH - 4;
+        Component protection = protectionSummary(region);
+        graphics.drawString(font, protection, summaryRight - font.width(protection), y + 3, COLOR_TEXT);
+        Component upkeep = regionUpkeep(region.id());
+        graphics.drawString(font, upkeep, summaryRight - font.width(upkeep), y + 12, COLOR_TEXT);
         if (!region.isDefault()) {
             graphics.drawString(font, Component.literal("x").withStyle(ChatFormatting.RED), x + w - DELETE_WIDTH + 5, y + 7, COLOR_TEXT);
         }
+    }
+
+    /** "1 chunk" / "N chunks". */
+    static net.minecraft.network.chat.MutableComponent chunkCount(int count) {
+        return count == 1
+                ? Component.translatable("gui.lc_ftb_hook.regions.chunk_count_one")
+                : Component.translatable("gui.lc_ftb_hook.regions.chunk_count", count);
+    }
+
+    /** How many protection fields this region pays for right now - the at-a-glance state of a row. */
+    private static Component protectionSummary(Region region) {
+        int active = region.properties().size();
+        return active == 0
+                ? Component.translatable("gui.lc_ftb_hook.regions.unprotected").withStyle(ChatFormatting.RED)
+                : Component.translatable(active == 1 ? "gui.lc_ftb_hook.regions.protections_one" : "gui.lc_ftb_hook.regions.protections",
+                        active).withStyle(ChatFormatting.GREEN);
+    }
+
+    /** This region's own upkeep per period (protections + force-loads), "a -> b" while a change is queued. */
+    private static Component regionUpkeep(UUID regionId) {
+        long current = ClientRegions.currentUpkeepCopper(regionId) + ClientRegions.forceLoadCurrentUpkeepCopper(regionId);
+        long pending = ClientRegions.pendingUpkeepCopper(regionId) + ClientRegions.forceLoadPendingUpkeepCopper(regionId);
+        return RegionUpkeepTooltips.upkeepLine(current, pending);
     }
 
     private void click(Region region, int localX, int localY) {

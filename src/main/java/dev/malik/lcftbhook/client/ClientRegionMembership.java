@@ -16,7 +16,7 @@ public final class ClientRegionMembership {
         // Region borders are baked into the map texture, re-render so
         // membership changes show up immediately.
         ClientUiRefresh.redrawMap();
-        dev.malik.lcftbhook.client.xaero.XaeroHighlightRefresh.refreshAll();
+        dev.malik.lcftbhook.client.map.MapOverlays.refreshAll();
     }
 
     public static UUID regionOf(String chunkKey, UUID defaultRegionId) {

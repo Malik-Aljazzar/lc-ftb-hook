@@ -18,9 +18,9 @@ import java.util.Optional;
  */
 public final class ModCompatibility {
     /** Must match {@code ftb_chunks_version} in gradle.properties (checked by ModCompatibilityVersionsTest). */
-    public static final String REQUIRED_FTB_CHUNKS_VERSION = "2101.1.24";
+    public static final String REQUIRED_FTB_CHUNKS_VERSION = "2101.1.25";
     /** Must match {@code lightmanscurrency_version} in gradle.properties (checked by ModCompatibilityVersionsTest). */
-    public static final String REQUIRED_LIGHTMANS_CURRENCY_VERSION = "1.21-2.3.0.5";
+    public static final String REQUIRED_LIGHTMANS_CURRENCY_VERSION = "1.21-2.3.0.6";
 
     private ModCompatibility() {
     }

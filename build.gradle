@@ -33,14 +33,31 @@ def applyDevClientConfig = tasks.register('applyDevClientConfig', Exec) {
     commandLine 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/Apply-DevClientConfig.ps1'
 }
 
-def devClientWidth = findProperty('devClientWidth') ?: '1920'
-def devClientHeight = findProperty('devClientHeight') ?: '1080'
+// Window size: -PdevClientWidth/-PdevClientHeight win (agent clients run small), then
+// scripts/dev/client-window.properties (written by Apply-DevClientConfig.ps1), then 1920x1080.
+def devClientWidth = '1920'
+def devClientHeight = '1080'
 def devClientWindowFile = layout.projectDirectory.file('scripts/dev/client-window.properties').asFile
 if (devClientWindowFile.exists()) {
     def windowProps = new Properties()
     devClientWindowFile.withInputStream { windowProps.load(it) }
     devClientWidth = windowProps.getProperty('width', devClientWidth)
     devClientHeight = windowProps.getProperty('height', devClientHeight)
+}
+devClientWidth = findProperty('devClientWidth') ?: devClientWidth
+devClientHeight = findProperty('devClientHeight') ?: devClientHeight
+
+// -PagentClients=true: the client runs use the agent's own game directories
+// clients/<env>-<n>-agent (prepared by scripts/start-client.ps1 -Agent: no shaders, no
+// EMF/ETF, no resource packs, small window), so agent test runs never touch the user's
+// clients/<env>-<n> options, mods or worlds.
+def agentClients = (findProperty('agentClients') ?: 'false').toBoolean()
+def clientDirSuffix = agentClients ? '-agent' : ''
+
+// Which map mod the dev clients get: xaero (default), journeymap, or both.
+def devMapMod = (findProperty('devMapMod') ?: 'xaero').toString()
+if (!(devMapMod in ['xaero', 'journeymap', 'both'])) {
+    throw new GradleException("devMapMod must be xaero, journeymap or both (got '${devMapMod}')")
 }
 
 // Dev environments - one per claim backend x currency backend combination.
@@ -103,9 +120,16 @@ neoForge {
                     ideName = "Client ${envName} ${index + 1}"
                     // Own directory per client: client-only mods (Sodium, Iris, ...)
                     // crash a dedicated server, so they never share a mods folder.
-                    gameDirectory = project.layout.projectDirectory.dir("clients/${envName}-${index + 1}")
+                    gameDirectory = project.layout.projectDirectory.dir("clients/${envName}-${index + 1}${clientDirSuffix}")
                     systemProperty 'log4j2.configurationFile', file("build/moddev/${runName}Log4j2.xml").toURI().toString()
                     systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+                    // Zeta Dev Bridge (dev-only, see devBridgeMods below): lets the agent drive this
+                    // client via MCP, labelled by its game directory name for the shim. Agent
+                    // clients only - the user's own dev clients stay out of the agent's reach.
+                    if (agentClients) {
+                        systemProperty 'zetadevbridge.enabled', 'true'
+                        systemProperty 'zetadevbridge.client', "${envName}-${index + 1}${clientDirSuffix}"
+                    }
                     // "neoforge-" in MDG's own default ignoreList also matches Xaero jars like
                     // xaeros-minimap-neoforge-1.21.1-*.jar; systemProperty (not jvmArgument)
                     // replaces MDG's default instead of adding a second, ignored -D.
@@ -144,6 +168,11 @@ configurations {
         canBeConsumed = false
         canBeResolved = true
     }
+    journeymapTestMods {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
     ftbTestMods {
         canBeConsumed = false
         canBeResolved = true
@@ -160,6 +189,14 @@ configurations {
     numismaticsTestMods {
         canBeConsumed = false
         canBeResolved = true
+    }
+    // Zeta Dev Bridge (mod_dev/zeta-dev-bridge-1.21.1, from mavenLocal): agent dev clients only
+    // (-PagentClients=true), never the user's clients, the server or the release jar. Resolved
+    // leniently below - without it the agent clients simply run without the bridge.
+    devBridgeMods {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
     }
     // The dev test mod compiles against everything the main mod compiles against.
     devtestCompileOnly.extendsFrom compileOnly
@@ -196,6 +233,11 @@ repositories {
             includeGroup('curse.maven')
         }
     }
+    mavenLocal {
+        content {
+            includeGroup('dev.malik.zetadevbridge')
+        }
+    }
 }
 
 dependencies {
@@ -225,6 +267,13 @@ dependencies {
     // a normal Maven dependency Gradle can resolve - extracted once into libs/.
     compileOnly files('libs/xaerolib-neoforge-1.21.1-1.7.3.jar')
 
+    // JourneyMap: an OPTIONAL map integration like Xaero (client/journeymap, found by JourneyMap
+    // through its @JourneyMapPlugin annotation). JourneyMap ships its API only via JarJar inside
+    // its own jar - extracted once into libs/ (journeymap-api-neoforge-2.0.0-1.21.1.jar from
+    // journeymap-neoforge-1.21.1-6.0.11.jar), compile-time only, never bundled.
+    compileOnly files('libs/journeymap-api-neoforge-2.0.0-1.21.1.jar')
+    journeymapTestMods "maven.modrinth:journeymap:${journeymap_version}"
+
     // Client-only test mods: Xaero's Minimap + World Map, plus the FTB Chunks
     // compat addon (only copied into FTB environments).
     xaeroTestMods "maven.modrinth:xaeros-minimap:${xaeros_minimap_version}"
@@ -251,7 +300,10 @@ dependencies {
     devtestCompileOnly sourceSets.main.output
     devtestCompileOnly "curse.maven:scorched-guns-neoforged-${scguns_project}:${scguns_file}"
     localRuntime sourceSets.devtest.output
+
+    devBridgeMods "dev.malik.zetadevbridge:zetadevbridge:${zeta_dev_bridge_version}"
 }
+def devBridgeJars = configurations.devBridgeMods.incoming.artifactView { lenient = true }.files
 
 // Fills every dev run's mods folder with exactly its environment's backends
 // (+ Xaero for clients; the FTB Chunks Xaero addon only in FTB environments).
@@ -290,19 +342,33 @@ devEnvs.each { envName, env ->
     }
     tasks.named("run${env.server.capitalize()}").configure { dependsOn(serverCopy) }
     env.clients.eachWithIndex { runName, username, index ->
-        def clientDir = "clients/${envName}-${index + 1}"
+        def clientDir = "clients/${envName}-${index + 1}${clientDirSuffix}"
         def clientCopy = tasks.register("copyDevMods_${runName}", Copy) {
             group = 'neoforge'
-            description = "Drops the ${envName} backend mods + Xaero into ${clientDir}/mods"
+            description = "Drops the ${envName} backend mods + Xaero + Zeta Dev Bridge into ${clientDir}/mods"
             from backendModSets[env.claim]
             from backendModSets[env.currency]
-            from(configurations.xaeroTestMods) {
-                if (env.claim != 'ftb') {
-                    exclude '*ftb*'
+            if (devMapMod != 'journeymap') {
+                from(configurations.xaeroTestMods) {
+                    if (env.claim != 'ftb') {
+                        exclude '*ftb*'
+                    }
                 }
             }
+            if (devMapMod != 'xaero') {
+                from configurations.journeymapTestMods
+            }
+            if (agentClients) {
+                from devBridgeJars
+            }
             into layout.projectDirectory.dir("${clientDir}/mods")
-            doFirst { removeStaleVersions(it, file("${clientDir}/mods")) }
+            doFirst {
+                if (agentClients && devBridgeJars.files.isEmpty()) {
+                    logger.warn("Zeta Dev Bridge ${zeta_dev_bridge_version} is not in mavenLocal - this client runs without it " +
+                            "(build it: mod_dev/zeta-dev-bridge-1.21.1, gradlew publishToMavenLocal)")
+                }
+                removeStaleVersions(it, file("${clientDir}/mods"))
+            }
         }
         tasks.named("run${runName.capitalize()}").configure { dependsOn(clientCopy) }
     }
@@ -403,7 +469,7 @@ publishMods {
         server = true
         // Every backend is optional - one claim mod and one currency mod are picked at runtime.
         optional('ftb-chunks-forge', 'open-parties-and-claims', 'lightmans-currency', 'numismatics',
-                'xaeros-minimap', 'xaeros-world-map')
+                'xaeros-minimap', 'xaeros-world-map', 'journeymap')
     }
     modrinth {
         // https://modrinth.com/mod/lcftb-hook (project id, stays the same if the slug changes)
@@ -412,7 +478,7 @@ publishMods {
         minecraftVersions.add(minecraft_version)
         // Same as the CurseForge list, minus FTB Chunks: FTB's mods aren't on Modrinth.
         optional('open-parties-and-claims', 'lightmans-currency', 'numismatics',
-                'xaeros-minimap', 'xaeros-world-map')
+                'xaeros-minimap', 'xaeros-world-map', 'journeymap')
     }
     github {
         accessToken = providers.environmentVariable('GITHUB_TOKEN')

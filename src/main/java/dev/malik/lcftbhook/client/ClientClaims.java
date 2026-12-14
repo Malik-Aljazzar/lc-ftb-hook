@@ -32,7 +32,7 @@ public final class ClientClaims {
         chunks = Map.copyOf(newChunks);
         teams = Map.copyOf(newTeams);
         ClientUiRefresh.redrawMap();
-        dev.malik.lcftbhook.client.xaero.XaeroHighlightRefresh.refreshAll();
+        dev.malik.lcftbhook.client.map.MapOverlays.refreshAll();
     }
 
     public static void updateViewer(@Nullable UUID newOwnTeam, Map<UUID, ViewerRank> newRanks) {
@@ -46,6 +46,11 @@ public final class ClientClaims {
         teams = Map.of();
         ownTeam = null;
         ranks = Map.of();
+    }
+
+    /** Every synced claim, keyed by {@code ChunkPosKey} - for map integrations that draw all claims at once. */
+    public static Map<String, ClaimedChunkInfo> allChunks() {
+        return chunks;
     }
 
     @Nullable

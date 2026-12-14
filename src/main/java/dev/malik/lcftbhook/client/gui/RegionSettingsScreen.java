@@ -139,7 +139,7 @@ public class RegionSettingsScreen extends LcScreen {
     protected void renderContent(GuiGraphics graphics, int mouseX, int mouseY) {
         Region region = ClientRegions.get(regionId);
         graphics.drawCenteredString(font, region != null ? region.name() : "?", left + boxWidth / 2, top + 7, COLOR_TEXT);
-        graphics.drawString(font, Component.translatable("gui.lc_ftb_hook.regions.chunk_count", ClientRegions.chunkCount(regionId)),
+        graphics.drawString(font, RegionListScreen.chunkCount(ClientRegions.chunkCount(regionId)),
                 left + PAD, infoTop, COLOR_TEXT_DIM);
         long current = ClientRegions.currentUpkeepCopper(regionId) + ClientRegions.forceLoadCurrentUpkeepCopper(regionId);
         long pending = ClientRegions.pendingUpkeepCopper(regionId) + ClientRegions.forceLoadPendingUpkeepCopper(regionId);

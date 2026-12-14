@@ -1,0 +1,26 @@
+{
+  "_comment": "Zeta Dev Bridge shim config (mod_dev/zeta-dev-bridge-1.21.1/shim). Must match devEnvs in build.gradle and scripts/dev-envs.ps1. Paths relative to root. Only the agent's own clients (scripts/start-client.ps1 -Agent) - the user's clients/<env>-<n> never run the bridge.",
+  "root": "../..",
+  "environments": {
+    "ftb-lc": {
+      "serverDir": "run", "serverPort": 25565,
+      "rcon": {"port": 25575, "password": "devonly"},
+      "clients": ["clients/ftb-lc-1-agent", "clients/ftb-lc-2-agent", "clients/ftb-lc-3-agent"]
+    },
+    "opac-num": {
+      "serverDir": "run-opac-server", "serverPort": 25566,
+      "rcon": {"port": 25576, "password": "devonly"},
+      "clients": ["clients/opac-num-1-agent", "clients/opac-num-2-agent", "clients/opac-num-3-agent"]
+    },
+    "ftb-num": {
+      "serverDir": "run-ftb-num-server", "serverPort": 25567,
+      "rcon": {"port": 25577, "password": "devonly"},
+      "clients": ["clients/ftb-num-1-agent", "clients/ftb-num-2-agent"]
+    },
+    "opac-lc": {
+      "serverDir": "run-opac-lc-server", "serverPort": 25568,
+      "rcon": {"port": 25578, "password": "devonly"},
+      "clients": ["clients/opac-lc-1-agent", "clients/opac-lc-2-agent"]
+    }
+  }
+}

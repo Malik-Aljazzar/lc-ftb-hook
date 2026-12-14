@@ -12,7 +12,7 @@ places, on their *internal* implementation classes via Mixin:
 
 - **FTB Teams / FTB Chunks** for the team and claim model.
 - **Lightman's Currency** for banking (bank accounts, deposits/withdrawals).
-- **Xaero's Minimap/World Map** (plus `ftbxaerocompat`) for map integration.
+- **Xaero's Minimap/World Map** (plus `ftbxaerocompat`) and **JourneyMap** (since 4.6.0) for map integration.
 
 We want to keep the door open for supporting alternatives to each of these
 later, without a full rewrite:
@@ -20,7 +20,7 @@ later, without a full rewrite:
 - **Open Parties and Claims (OPAC)** as an alternative to FTB Teams/Chunks.
 - **Other currency mods** as an alternative to Lightman's Currency.
 
-Not planned: JourneyMap (decided 2026-09-29 - Xaero stays the only map integration).
+JourneyMap was "not planned" on 2026-09-29; the user reversed that for 4.6.0 - it is the second map integration, behind the same map port as Xaero (`client.journeymap`, see Migration status).
 
 Today, `Team`, `ClaimedChunk`, `ChunkTeamData`, `FTBTeamsAPI`, `FTBChunksAPI`,
 `PlayerBankReference`, and Xaero-specific classes are imported directly into
@@ -138,7 +138,7 @@ what's real vs. designed-only without re-deriving it:
 | Port | Interface | Adapter | Business logic migrated |
 |---|---|---|---|
 | Currency | `port.currency.CurrencyPort` + `CurrencyAccount` - done (accounts, spending rights, formatting, denominations, server sink account, team mirror hooks) | `adapter.lightmanscurrency.LightmansCurrencyPort`, `adapter.numismatics.NumismaticsCurrencyPort` - both done, neither depends on any claim mod (team info only via `ClaimPort`) | **Done (stage A, 2026-09-28).** No core class references Lightman's Currency anymore; LC-only features (LC team mirroring `LcTeamSync`/`LcTeamLinks`, Tax Collector rule, server-account ATM access) live in `adapter/lightmanscurrency` + `mixin/lc` and load only when LC is installed. LC is `optional` in mods.toml. Verified by booting the dev server with FTB + Numismatics and no LC. |
-| Map | `port.map.MarketplaceHighlight` + `ChunkRegionInfo` + `ChunkHighlightResolver` - done | N/A (the resolver *is* the map-mod-agnostic layer; Xaero's `BuyableChunkHighlighter` calls it directly and owns only the Xaero-specific rendering) | Done for the World Map hatch/border; claim data from `client.ClientClaims`, so it works with any claim mod. Xaero is the only map integration (JourneyMap not planned). |
+| Map | `port.map.MarketplaceHighlight` + `ChunkRegionInfo` + `ChunkHighlightResolver` - done | N/A (the resolver *is* the map-mod-agnostic layer; Xaero's `BuyableChunkHighlighter` calls it directly and owns only the Xaero-specific rendering) | Done for the World Map hatch/border; claim data from `client.ClientClaims`, so it works with any claim mod. Second adapter since 4.6.0: `client.journeymap` (JourneyMap plugin API v2) draws claims, region borders and the same statuses as polygon overlays, reuses the map-agnostic `client.map.ClaimInfoPanel` and `ChunkActions`; data holders notify every map through `client.map.MapOverlays`, which only knows Xaero's self-guarding refresh and refreshers that integrations register once their map mod initialized them (no JourneyMap class is ever loaded without JourneyMap). |
 | Claim/Team | `port.claim.ClaimPort` + `ClaimRank` - done, expanded beyond the original query-only design to also cover claimed-chunk enumeration (`claimedChunks`), online-member lookup (`onlineMembers`), and force-load read/write (`isForceLoaded`/`setForceLoaded`) - the actions/queries real call sites (`ForceLoadHandler`, `RegionService`, `PendingChangeService`, etc.) actually need | `adapter.ftb.FtbClaimPort` - done, wraps `FTBTeamsAPI`/`FTBChunksAPI` (the exact calls business logic already made directly - a zero-behavior-change wrapper). `adapter.opac.OpacClaimPort` - done, wraps OPAC's real `OpenPACServerAPI`/`IServerClaimsManagerAPI`/`IPartyManagerAPI`/`IServerPartyAPI` (every method signature verified against the actual 0.31.6 NeoForge jar via `javap` plus OPAC's own GitHub source, branch `1.21` - not guessed; see the adapter's own javadoc for the OPAC/FTB Teams model-mismatch it bridges: OPAC claims are always player-owned, never team-owned, so a "team" is either a real OPAC party or, for a solo player, that player's own UUID used directly). Both adapters compile clean against their real jars. | **Server side done (stage B, 2026-09-29).** Core services use only `ClaimPort` + team UUIDs; FTB events/mixins live in `adapter/ftb` + `mixin/ftb`, OPAC is wired via `adapter/opac` (`OpacIntegration`, `OpacClaimListener`, `OpacPartyWatcher`). Still open: region protection enforcement under OPAC (stage C), client/GUI (stage D), FTB still mods.toml-required (stage E). |
 
 ### Roadmap: full swappability (decided 2026-09-28)

@@ -32,7 +32,7 @@ public final class ClientPendingState {
         pendingForceUnloads = Set.copyOf(forceUnloads);
         pendingRegionAssignments = Map.copyOf(regionAssignments);
         ClientUiRefresh.redrawMap();
-        dev.malik.lcftbhook.client.xaero.XaeroHighlightRefresh.refresh(changed);
+        dev.malik.lcftbhook.client.map.MapOverlays.refresh(changed);
     }
 
     private static void symmetricDifference(Set<String> before, Set<String> after, Set<String> into) {

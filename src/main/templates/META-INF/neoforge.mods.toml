@@ -68,6 +68,17 @@ versionRange="[0.31,)"
 ordering="NONE"
 side="BOTH"
 
+# Map integration (client): JourneyMap draws claims, regions, marketplace and
+# force-loads through its plugin API (journeymap.api.v2, JourneyMap 6 for
+# 1.21.1). Any version is accepted - without API v2 the plugin is simply never
+# loaded, nothing else touches JourneyMap classes.
+[[dependencies.${mod_id}]]
+modId="journeymap"
+type="optional"
+versionRange="*"
+ordering="NONE"
+side="CLIENT"
+
 # Lightman's Currency internals - skipped entirely (BackendMixinPlugin) when LC
 # isn't installed.
 [[mixins]]

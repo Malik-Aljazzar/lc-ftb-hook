@@ -39,29 +39,32 @@ function Update-OptionsFile {
     }
 
     $seen = @{}
-    $updated = foreach ($line in $lines) {
+    # A real list: with "$x = foreach" + "$x +=" a new file (one line) would stay a string and the
+    # overrides would be glued onto it - Minecraft then drops the whole file and uses defaults.
+    $updated = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $lines) {
         $matched = $false
         foreach ($entry in $overrides.GetEnumerator()) {
             if ($line -match "^$([regex]::Escape($entry.Key)):") {
                 $seen[$entry.Key] = $true
-                "$($entry.Key):$($entry.Value)"
+                $updated.Add("$($entry.Key):$($entry.Value)")
                 $matched = $true
                 break
             }
         }
         if (-not $matched) {
-            $line
+            $updated.Add($line)
         }
     }
 
     foreach ($entry in $overrides.GetEnumerator()) {
         if (-not $seen.ContainsKey($entry.Key)) {
-            $updated += "$($entry.Key):$($entry.Value)"
+            $updated.Add("$($entry.Key):$($entry.Value)")
         }
     }
 
     $tempPath = "$OptionsPath.tmp"
-    [System.IO.File]::WriteAllLines($tempPath, $updated, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllLines($tempPath, $updated.ToArray(), [System.Text.UTF8Encoding]::new($false))
     Move-Item -Path $tempPath -Destination $OptionsPath -Force
 }
 

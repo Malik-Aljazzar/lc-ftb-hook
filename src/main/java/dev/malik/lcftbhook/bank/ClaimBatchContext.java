@@ -83,6 +83,16 @@ public final class ClaimBatchContext {
         if (chunkCount <= 1) {
             return;
         }
+        beginCommandExecution(operation, playerId);
+    }
+
+    /**
+     * A claim mod's chat command (e.g. {@code /ftbchunks claim [radius]}): batched even for a
+     * single chunk, because such commands only print a count - the summary is the only place
+     * the player learns why a chunk was refused (rank, money). Pair with {@link #flush} in a
+     * finally block.
+     */
+    public static void beginCommandExecution(Operation operation, UUID playerId) {
         if (operation != Operation.CLAIM
                 && operation != Operation.UNCLAIM) {
             return;
@@ -141,7 +151,12 @@ public final class ClaimBatchContext {
         state.uiSyncNeeded = true;
     }
 
-    public static void recordClaimInsufficientFunds(CurrencyAccount account, long unitPriceCopper) {
+    /**
+     * {@code partyName} is the paying party's name when the money comes from a party's team
+     * account (null for a solo player's own account) - the summary then says whose account
+     * is short and how to top it up.
+     */
+    public static void recordClaimInsufficientFunds(CurrencyAccount account, long unitPriceCopper, @Nullable String partyName) {
         BatchState state = EXECUTING.get();
         if (state == null) {
             return;
@@ -149,7 +164,16 @@ public final class ClaimBatchContext {
         state.claimInsufficientCount++;
         state.claimUnitPriceCopper = unitPriceCopper;
         state.insufficientBalance = Money.formatBalance(account);
+        state.insufficientPartyName = partyName;
         state.uiSyncNeeded = true;
+    }
+
+    /** A chunk refused because only the party's officers and owner may claim/unclaim for it. */
+    public static void recordRankDenied() {
+        BatchState state = EXECUTING.get();
+        if (state != null) {
+            state.rankDeniedCount++;
+        }
     }
 
     public static void flush(@Nullable ServerPlayer player) {
@@ -161,6 +185,11 @@ public final class ClaimBatchContext {
         try {
             if (player == null || !player.getUUID().equals(state.playerId)) {
                 return;
+            }
+
+            if (state.rankDeniedCount > 0) {
+                player.displayClientMessage(Component.translatable(state.operation == Operation.UNCLAIM
+                        ? "message.lc_ftb_hook.unclaim_rank_denied" : "message.lc_ftb_hook.claim_rank_denied"), false);
             }
 
             if (state.operation == Operation.UNCLAIM && state.unclaimCount > 0) {
@@ -218,30 +247,19 @@ public final class ClaimBatchContext {
         }
     }
 
+    /** What was claimed and paid first, then - if any - what couldn't be afforded. */
     private static void sendClaimSummary(ServerPlayer player, BatchState state) {
+        sendClaimedSummary(player, state);
         if (state.claimInsufficientCount > 0) {
             Component unitPrice = dev.malik.lcftbhook.util.Money.formatValue(state.claimUnitPriceCopper);
             Component balance = state.insufficientBalance == null
                     ? Component.translatable("message.lc_ftb_hook.balance_empty")
                     : state.insufficientBalance;
-            if (state.claimInsufficientCount == 1) {
-                player.displayClientMessage(
-                        Component.translatable("message.lc_ftb_hook.insufficient_funds", unitPrice, balance),
-                        false
-                );
-            } else {
-                player.displayClientMessage(
-                        Component.translatable(
-                                "message.lc_ftb_hook.insufficient_funds_bulk_claim",
-                                unitPrice,
-                                state.claimInsufficientCount,
-                                balance
-                        ),
-                        false
-                );
-            }
+            player.displayClientMessage(insufficientFundsMessage(state, unitPrice, balance), false);
         }
+    }
 
+    private static void sendClaimedSummary(ServerPlayer player, BatchState state) {
         int claimedCount = state.claimPaidCount + state.claimFreeCount;
         if (claimedCount <= 0) {
             return;
@@ -276,6 +294,19 @@ public final class ClaimBatchContext {
         }
     }
 
+    private static Component insufficientFundsMessage(BatchState state, Component unitPrice, Component balance) {
+        boolean single = state.claimInsufficientCount == 1;
+        if (state.insufficientPartyName != null) {
+            return single
+                    ? Component.translatable("message.lc_ftb_hook.insufficient_funds_team", unitPrice, balance, state.insufficientPartyName)
+                    : Component.translatable("message.lc_ftb_hook.insufficient_funds_bulk_claim_team",
+                            unitPrice, state.claimInsufficientCount, balance, state.insufficientPartyName);
+        }
+        return single
+                ? Component.translatable("message.lc_ftb_hook.insufficient_funds", unitPrice, balance)
+                : Component.translatable("message.lc_ftb_hook.insufficient_funds_bulk_claim", unitPrice, state.claimInsufficientCount, balance);
+    }
+
     private static int refundPercent() {
         return (int) Math.round(LCFtbHookConfig.SERVER.unclaimRefundRatio.get() * 100.0D);
     }
@@ -292,6 +323,9 @@ public final class ClaimBatchContext {
         private long claimUnitPriceCopper;
         @Nullable
         private Component insufficientBalance;
+        @Nullable
+        private String insufficientPartyName;
+        private int rankDeniedCount;
         private boolean uiSyncNeeded;
         private boolean unsettledBroadcastNeeded;
 

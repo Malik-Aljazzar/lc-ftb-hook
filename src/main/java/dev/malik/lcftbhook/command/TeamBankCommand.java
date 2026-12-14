@@ -1,8 +1,8 @@
 package dev.malik.lcftbhook.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.malik.lcftbhook.LCFtbHook;
 import dev.malik.lcftbhook.bank.AccountTransfer;
 import dev.malik.lcftbhook.port.Backends;
@@ -25,7 +25,7 @@ import java.util.UUID;
  * account, for any currency backend. Needed because Numismatics has no UI to
  * reach an account by id - without this a Numismatics party could never fund
  * its team account. Also works with Lightman's Currency (where the LC ATM is
- * the usual way). Amounts are in the backend's smallest coin (copper / spur).
+ * the usual way). Amounts: the notation the mod prints ("2d4e") or the smallest coin ("24000").
  */
 public final class TeamBankCommand {
     private TeamBankCommand() {
@@ -37,10 +37,10 @@ public final class TeamBankCommand {
                 .then(Commands.literal("team_bank")
                         .then(Commands.literal("balance").executes(TeamBankCommand::balance))
                         .then(Commands.literal("deposit")
-                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                .then(MoneyArgument.amount()
                                         .executes(ctx -> transfer(ctx, true))))
                         .then(Commands.literal("withdraw")
-                                .then(Commands.argument("amount", LongArgumentType.longArg(1))
+                                .then(MoneyArgument.amount()
                                         .executes(ctx -> transfer(ctx, false))))
                         .then(Commands.literal("card").executes(TeamBankCommand::bindCard))));
     }
@@ -79,7 +79,7 @@ public final class TeamBankCommand {
         return 1;
     }
 
-    private static int transfer(CommandContext<CommandSourceStack> context, boolean deposit) {
+    private static int transfer(CommandContext<CommandSourceStack> context, boolean deposit) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayer();
         UUID teamId = partyOf(context.getSource(), player);
         if (teamId == null) {
@@ -91,7 +91,7 @@ public final class TeamBankCommand {
             context.getSource().sendFailure(Component.translatable("message.lc_ftb_hook.team_bank.denied"));
             return 0;
         }
-        long amount = LongArgumentType.getLong(context, "amount");
+        long amount = MoneyArgument.get(context);
         CurrencyAccount team = currency.teamAccount(server, teamId);
         CurrencyAccount personal = currency.playerAccount(server, player.getUUID());
         CurrencyAccount from = deposit ? personal : team;

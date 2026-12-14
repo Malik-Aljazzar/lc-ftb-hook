@@ -18,7 +18,7 @@ public final class ClientChunkOwnership {
         // or listed) chunk, not a delta - still far more scoped than every
         // loaded map-region, so this avoids queuing unrelated regions ahead
         // of the ones that actually matter right now.
-        dev.malik.lcftbhook.client.xaero.XaeroHighlightRefresh.refresh(ownership.keySet());
+        dev.malik.lcftbhook.client.map.MapOverlays.refresh(ownership.keySet());
     }
 
     public static ChunkOwnership get(String chunkKey) {

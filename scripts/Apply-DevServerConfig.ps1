@@ -10,6 +10,10 @@ param(
     # vs. the main server's 25565/25575) so both dev servers can run at the
     # same time without a port clash.
     [string]$PropertiesTemplate = "dev/server.properties"
+    ,
+    # level-name: "world" for manual testing; agent test runs use their own world
+    # (start-server.ps1 -World agent-world) so they never touch the manual test state.
+    [string]$LevelName = "world"
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,7 +38,7 @@ if (-not (Test-Path $RunDir)) {
 Copy-Item (Join-Path $PSScriptRoot $OpsFile) (Join-Path $RunDir "ops.json") -Force
 
 $ftbChunksConfig = Join-Path $PSScriptRoot "dev/ftbchunks-world.snbt"
-$serverConfigDir = Join-Path $RunDir "world/serverconfig"
+$serverConfigDir = Join-Path $RunDir "$LevelName/serverconfig"
 if (Test-Path $ftbChunksConfig) {
     New-Item -ItemType Directory -Path $serverConfigDir -Force | Out-Null
     Copy-Item $ftbChunksConfig (Join-Path $serverConfigDir "ftbchunks-world.snbt") -Force
@@ -61,53 +65,53 @@ if ($needsReset) {
         exit 1
     }
     Copy-Item $templatePath $propsPath -Force
-} else {
-    # Patch only the keys we care about on an otherwise healthy file.
-    $lines = Get-Content $propsPath
-    $overrides = @{
-        "gamemode" = "creative"
-        "force-gamemode" = "true"
-        "online-mode" = "false"
-        "enforce-secure-profile" = "false"
-        "spawn-protection" = "0"
-        # RCON lets scripts/rcon-stop.py send a real "stop" command instead of
-        # force-killing the java process (via TaskStop) - a forceful kill skips
-        # Minecraft's own save-on-shutdown routine entirely, silently losing
-        # anything since the last autosave tick (the exact "money/force-load
-        # I just did was suddenly gone" symptom). Dev-only, localhost-only,
-        # so a simple fixed password is fine here.
-        "enable-rcon" = "true"
-        "rcon.password" = "devonly"
-    }
-    $seen = @{}
-
-    $updated = foreach ($line in $lines) {
-        if ($line -match '^(?<key>[^#=]+)=') {
-            $key = $Matches.key.Trim()
-            if ($overrides.ContainsKey($key)) {
-                $seen[$key] = $true
-                "$key=$($overrides[$key])"
-                continue
-            }
-        }
-        $line
-    }
-
-    foreach ($entry in $overrides.GetEnumerator()) {
-        if (-not $seen.ContainsKey($entry.Key)) {
-            $updated += "$($entry.Key)=$($entry.Value)"
-        }
-    }
-
-    $tempPath = "$propsPath.tmp"
-    Write-Utf8NoBomFile -Path $tempPath -Lines $updated
-    Move-Item -Path $tempPath -Destination $propsPath -Force
 }
+# Patch the keys we care about - also on a freshly reset file, since level-name comes from the caller.
+$lines = Get-Content $propsPath
+$overrides = @{
+    "level-name" = $LevelName
+    "gamemode" = "creative"
+    "force-gamemode" = "true"
+    "online-mode" = "false"
+    "enforce-secure-profile" = "false"
+    "spawn-protection" = "0"
+    # RCON lets scripts/rcon-stop.py send a real "stop" command instead of
+    # force-killing the java process (via TaskStop) - a forceful kill skips
+    # Minecraft's own save-on-shutdown routine entirely, silently losing
+    # anything since the last autosave tick (the exact "money/force-load
+    # I just did was suddenly gone" symptom). Dev-only, localhost-only,
+    # so a simple fixed password is fine here.
+    "enable-rcon" = "true"
+    "rcon.password" = "devonly"
+}
+$seen = @{}
+
+$updated = foreach ($line in $lines) {
+    if ($line -match '^(?<key>[^#=]+)=') {
+        $key = $Matches.key.Trim()
+        if ($overrides.ContainsKey($key)) {
+            $seen[$key] = $true
+            "$key=$($overrides[$key])"
+            continue
+        }
+    }
+    $line
+}
+
+foreach ($entry in $overrides.GetEnumerator()) {
+    if (-not $seen.ContainsKey($entry.Key)) {
+        $updated += "$($entry.Key)=$($entry.Value)"
+    }
+}
+
+$tempPath = "$propsPath.tmp"
+Write-Utf8NoBomFile -Path $tempPath -Lines $updated
+Move-Item -Path $tempPath -Destination $propsPath -Force
 
 $modConfigTemplate = Join-Path $PSScriptRoot "dev/lc_ftb_hook-server.toml"
 $modConfigTargets = @(
     (Join-Path $RunDir "config/lc_ftb_hook-server.toml"),
-    (Join-Path $RunDir "world/serverconfig/lc_ftb_hook-server.toml")
+    (Join-Path $RunDir "$LevelName/serverconfig/lc_ftb_hook-server.toml")
 )
 
 foreach ($configPath in $modConfigTargets) {
@@ -208,4 +212,4 @@ foreach ($configPath in $modConfigTargets) {
     }
 }
 
-Write-Host "Dev-Server: gamemode=creative, force-gamemode=true, online-mode=false, OP laut $OpsFile, ftbchunks-world.snbt, upkeepPeriodMinutes=1" -ForegroundColor Cyan
+Write-Host "Dev-Server: Welt $LevelName, gamemode=creative, force-gamemode=true, online-mode=false, OP laut $OpsFile, ftbchunks-world.snbt, upkeepPeriodMinutes=1" -ForegroundColor Cyan

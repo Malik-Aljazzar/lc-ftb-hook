@@ -2,6 +2,31 @@
 
 All notable changes to LC FTB Hook are documented in this file.
 
+## [4.6.0]
+
+### Added
+- JourneyMap support, with FTB Chunks and Open Parties and Claims alike (neither of them shows claims on JourneyMap by itself). Everything comes from this mod's own claim sync, so it looks the same with every claim and currency mod:
+  - Every team's land is drawn on the fullscreen map and the minimap in the team color, merged into one shape per area, with the team name on hover.
+  - Where a team splits its land into several regions, the region borders are drawn as thin white lines (hover shows team and region).
+  - The same status colors as on Xaero's World Map: orange for chunks for sale that you can buy, purple for your own private chunks, blue for someone else's private chunks, a red outline for force-loaded chunks (and force-loads that are still queued, labelled "Force-load pending").
+  - The info panel from Xaero's World Map on the left of the fullscreen map: your balances, the claim price and force-load upkeep, and for the chunk under the mouse its owner, region, sale status and every protection setting.
+  - Right-click a claimed chunk on the fullscreen map for a "Claims" sub-menu with the same actions as on Xaero's World Map: change region, new region from selection, manage region, sell, buy, cancel listing, expropriate. The screens they open return to the map.
+
+  Needs JourneyMap 6.0.11 or newer for 1.21.1 (its plugin API v2); with an older JourneyMap or without it nothing changes.
+- The region list shows each region's state at a glance: how many protections it pays for (or "Unprotected") and its own upkeep. Hovering a region shows its full upkeep breakdown.
+- `/lc_ftb_hook team_bank deposit|withdraw` and `/lc_ftb_hook server_account deposit|withdraw|withdraw_team` accept amounts in the same notation the mod shows money in, e.g. `2d4e`, or the coin's name, e.g. `3diamondcoin`. A plain number still means the smallest coin, as before. Amounts the mod can't read get a clear error instead of Brigadier's.
+
+### Changed
+- `/ftbchunks claim [radius]` and `/ftbchunks unclaim [radius]` now end with one summary instead of one chat line per chunk: what was claimed or unclaimed and what it cost or refunded, how many chunks couldn't be afforded, and why chunks were refused. An area claim with money for only some chunks used to print a separate "Not enough money" line for every remaining chunk.
+- When a party's claim fails for lack of money, the message now says that the party's team account is short (with its name and balance) and how to top it up, instead of "you have: nothing" while the player's own account had money.
+- "1 chunk" instead of "1 chunks" in the region screens.
+
+### Fixed
+- A party member without the rank to claim or unclaim for the party (only officers and the owner may) got no explanation when using `/ftbchunks claim` or `/ftbchunks unclaim` - FTB Chunks only printed "Claimed chunks: 0". The reason is shown now.
+
+### Compatibility
+- Tested against FTB Chunks 2101.1.25, FTB Library 2101.1.41, FTB Teams 2101.1.12, Lightman's Currency 2.3.0.6, Open Parties and Claims 0.34.1, Create: Numismatics 1.1.0, Xaero's Minimap 26.6.0, Xaero's World Map 1.47.0, FTB Chunks x Xaero's Map Compat 1.4.0, JourneyMap 6.0.11 and NeoForge 21.1.268. The minimum versions stay the same (FTB Chunks 2101.1.22, FTB Teams 2101.1.11, FTB Library 2101.1.35, Lightman's Currency 2.3.0.5, NeoForge 21.1.197). The startup note about differing versions now compares against FTB Chunks 2101.1.25 and Lightman's Currency 2.3.0.6.
+
 ## [4.5.4]
 
 ### Fixed
