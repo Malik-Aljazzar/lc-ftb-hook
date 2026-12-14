@@ -488,6 +488,14 @@ publishMods {
     }
 }
 
+// `file = ...orElse(jar.archiveFile)` above loses the jar task dependency, and Gradle 9 then
+// refuses every publish task ("uses this output of task ':jar' without declaring an explicit
+// or implicit dependency" - the v4.6.0 release run on 2026-12-14 failed on it before uploading
+// anything). Declared explicitly; with -PpublishJar the jar task just runs unused.
+tasks.withType(me.modmuss50.mpp.PublishModTask).configureEach {
+    dependsOn(tasks.named('jar'))
+}
+
 idea {
     module {
         downloadSources = true
