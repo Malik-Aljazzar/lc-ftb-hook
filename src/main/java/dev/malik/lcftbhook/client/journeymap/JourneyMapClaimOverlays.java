@@ -59,6 +59,28 @@ final class JourneyMapClaimOverlays {
     private JourneyMapClaimOverlays() {
     }
 
+    /**
+     * Everything the overlays show, as one number: a sync that changed nothing visible (most
+     * pending-state and ownership syncs) then skips the polygon merging and JourneyMap's
+     * re-render. Order-independent (summed per chunk), so equal snapshots always match.
+     */
+    static int fingerprint() {
+        int sum = 0;
+        for (Map.Entry<String, ClaimedChunkInfo> entry : ClientClaims.allChunks().entrySet()) {
+            String key = entry.getKey();
+            ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, ChunkPosKey.dimension(key));
+            int x = ChunkPosKey.x(key);
+            int z = ChunkPosKey.z(key);
+            UUID team = entry.getValue().teamId();
+            UUID region = ClientRegionMembership.rawRegionOf(key);
+            TeamDisplayInfo info = ClientClaims.team(team);
+            sum += Objects.hash(key, team, region, regionName(team, region), info,
+                    ChunkHighlightResolver.marketplaceHighlight(dimension, x, z),
+                    ChunkHighlightResolver.isForceLoadWanted(dimension, x, z), entry.getValue().forceLoaded());
+        }
+        return 31 * sum + ClientClaims.allChunks().size();
+    }
+
     static List<Overlay> build() {
         Map<TeamKey, List<ChunkPos>> teamLand = new HashMap<>();
         Map<RegionKey, List<ChunkPos>> regionLand = new HashMap<>();

@@ -29,6 +29,9 @@ public final class JourneyMapIntegration {
     private static IClientAPI api;
     private static boolean mapping;
     private static boolean refreshQueued;
+    /** Fingerprint of what the shown overlays were built from; null = nothing shown. */
+    @Nullable
+    private static Integer shownFingerprint;
 
     private JourneyMapIntegration() {
     }
@@ -62,6 +65,7 @@ public final class JourneyMapIntegration {
 
     private static void onMapping(MappingEvent event) {
         mapping = event.getStage() == MappingEvent.Stage.MAPPING_STARTED;
+        shownFingerprint = null;
         if (mapping) {
             rebuild();
         } else if (api != null) {
@@ -74,7 +78,12 @@ public final class JourneyMapIntegration {
         if (clientApi == null || !mapping) {
             return;
         }
+        int fingerprint = JourneyMapClaimOverlays.fingerprint();
+        if (shownFingerprint != null && shownFingerprint == fingerprint) {
+            return;
+        }
         clientApi.removeAll(MOD_ID);
+        shownFingerprint = null;
         for (Overlay overlay : JourneyMapClaimOverlays.build()) {
             try {
                 clientApi.show(overlay);
@@ -83,5 +92,6 @@ public final class JourneyMapIntegration {
                 return;
             }
         }
+        shownFingerprint = fingerprint;
     }
 }
